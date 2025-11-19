@@ -1,0 +1,14 @@
+<p style="font-size: 3vw">Login</p>
+<form action="/login" method="post">
+  <label for="email">Email:</label>
+  <input type="text" id="email" name="email" required />
+  <br />
+  <label for="password">Password:</label>
+  <input type="password" id="password" name="password" required />
+  <br />
+  <button type="submit">Login</button>
+</form>
+
+<% if (messages.error) { %>
+<p id="error"><%= messages.error %></p>
+<% } %>

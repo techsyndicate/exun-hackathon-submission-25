@@ -1,0 +1,88 @@
+<style>
+  .terminal-window {
+    position: absolute;
+    width: 60vw;
+    height: 60vh;
+    background-color: #000;
+    color: #1abcfe;
+    top: 7.5vh;
+    left: 10vw;
+  }
+
+  .terminal-window-main {
+    margin: 0.5vw;
+    overflow: auto;
+    height: calc(60vh - 1vw - 3vh);
+  }
+
+  .terminal-window-cmdline {
+    display: flex;
+    width: 100%;
+    align-items: center;
+  }
+
+  .terminal-window-cmdline input {
+    flex: 1;
+    outline: none;
+    border: none;
+    background: transparent;
+    color: white;
+    font-size: 1em;
+  }
+
+  .terminal-window-output {
+    color: white;
+    width: 100%;
+  }
+
+  .terminal-window-output pre {
+    font-family: inherit;
+    font-size: 1em;
+  }
+</style>
+<div
+  class="terminal-window window"
+  id="terminal"
+  onclick="terminalClickHandle()"
+>
+  <%- include("components/WindowBar", {title: "Terminal", id: "terminal"}) %>
+  <div class="terminal-window-main" id="terminal-main">
+    <div class="terminal-window-cmdline">
+      <p>agent@station $&nbsp;</p>
+      <input autofocus onkeypress="terminalHandle(event)" />
+    </div>
+  </div>
+</div>
+<script>
+  async function terminalHandle(e) {
+    if (e.keyCode == 13) {
+      const command = e.target.value;
+      const terminalResponse = await fetch("/terminal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ command }),
+      });
+      const output = await terminalResponse.text();
+      const newTerminalOutput = document.createElement("div");
+      newTerminalOutput.className = "terminal-window-output";
+      const newTerminalOutputPre = document.createElement("pre");
+      newTerminalOutputPre.innerText = output;
+      newTerminalOutput.appendChild(newTerminalOutputPre);
+      document.getElementById("terminal-main").appendChild(newTerminalOutput);
+      const newTerminalCmdline = document.createElement("div");
+      newTerminalCmdline.className = "terminal-window-cmdline";
+      newTerminalCmdline.innerHTML =
+        '<p>agent@station $&nbsp;</p><input onkeypress="terminalHandle(event)" />';
+      document.getElementById("terminal-main").appendChild(newTerminalCmdline);
+      e.target.disabled = "false";
+      newTerminalCmdline.querySelector("input").focus();
+    }
+  }
+  function terminalClickHandle() {
+    document
+      .getElementById("terminal")
+      .querySelector("input:not([disabled])")
+      .focus();
+  }
+</script>

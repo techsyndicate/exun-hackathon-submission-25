@@ -1,0 +1,446 @@
+<div class="main window vectura-window" id="vectura-agent">
+  <%- include("components/WindowBar", {title: "Vectura Agent", id:
+  "vectura-agent"}) %>
+  <div class="vectura-window-main" id="vectura-agent-main">
+    <% if (agent) { %>
+    <section id="ride-requests-section">
+      <h2>Ride requests</h2>
+      <ul id="ride-requests-list"></ul>
+      <p id="no-rides-label">no rides moj.</p>
+    </section>
+
+    <section id="agent-current-ride-section" class="hidden">
+      <h2>Your ride</h2>
+      <p>
+        Rider name:
+        <span id="agent-rider-name"></span>
+      </p>
+      <p>
+        Pickup coords: (<span id="agent-pickup-x"></span>,
+        <span id="agent-pickup-y"></span>)
+      </p>
+      <p>
+        Dropoff coords: (<span id="agent-dropoff-x"></span>,
+        <span id="agent-dropoff-y"></span>)
+      </p>
+      <canvas id="agent-map"></canvas>
+      <p id="game-status">WASD</p>
+      <div id="game-controls">
+        <form id="start-form">
+          <input type="hidden" name="rideId" id="start-ride-id" />
+          <input type="hidden" name="agentX" id="pickupAgentX" />
+          <input type="hidden" name="agentY" id="pickupAgentY" />
+          <input type="hidden" name="pickupX" id="pickupX-hidden" />
+          <input type="hidden" name="pickupY" id="pickupY-hidden" />
+          <button type="submit" id="start-button" disabled>
+            Start ride (after pickup)
+          </button>
+        </form>
+        <form id="complete-form">
+          <input type="hidden" name="rideId" id="complete-ride-id" />
+          <input type="hidden" name="agentX" id="dropoffAgentX" />
+          <input type="hidden" name="agentY" id="dropoffAgentY" />
+          <button type="submit" id="complete-button" disabled>
+            Complete ride
+          </button>
+        </form>
+      </div>
+      <p id="no-agent-ride">No rides assigned yet moj maaro.</p>
+    </section>
+    <% } else { %>
+    <p>you are not an agent. moj.</p>
+    <% } %>
+  </div>
+</div>
+
+<% if (agent) { %>
+<script>
+  window.agentInitialState = {
+    pendingRides: <%- JSON.stringify(pendingRides || []) %>,
+    assignedRide: <%- JSON.stringify(assignedRide || null) %>,
+    rideUser: <%- JSON.stringify(rideUser || null) %>
+  };
+</script>
+
+<script>
+  (function () {
+    if (!window.agentInitialState) {
+      return;
+    }
+
+    const state = window.agentInitialState;
+    const requestsList = document.getElementById("ride-requests-list");
+    const noRidesLabel = document.getElementById("no-rides-label");
+    const currentRideSection = document.getElementById(
+      "agent-current-ride-section"
+    );
+    const noAgentRideLabel = document.getElementById("no-agent-ride");
+
+    let gameInitialized = false;
+
+    function renderRideRequests(pendingRides) {
+      if (!requestsList || !noRidesLabel) return;
+      requestsList.innerHTML = "";
+      if (!pendingRides || !pendingRides.length) {
+        noRidesLabel.style.display = "block";
+        return;
+      }
+      noRidesLabel.style.display = "none";
+      pendingRides.forEach((ride) => {
+        const li = document.createElement("li");
+
+        const pPickup = document.createElement("p");
+        pPickup.textContent =
+          "Pickup: (" +
+          ride.pickupLocation.x +
+          ", " +
+          ride.pickupLocation.y +
+          ")";
+
+        const pDropoff = document.createElement("p");
+        pDropoff.textContent =
+          "Dropoff: (" +
+          ride.dropoffLocation.x +
+          ", " +
+          ride.dropoffLocation.y +
+          ")";
+
+        const form = document.createElement("form");
+        form.setAttribute(
+          "onclick",
+          "handleAcceptRide(event, '" + ride._id + "')"
+        );
+        const hidden = document.createElement("input");
+        hidden.type = "hidden";
+        hidden.name = "rideId";
+        hidden.value = ride._id;
+        const button = document.createElement("button");
+        button.type = "submit";
+        button.textContent = "Accept this ride";
+
+        form.appendChild(hidden);
+        form.appendChild(button);
+
+        li.appendChild(pPickup);
+        li.appendChild(pDropoff);
+        li.appendChild(form);
+
+        requestsList.appendChild(li);
+      });
+    }
+
+    function renderCurrentRide(assignedRide, rideUser) {
+      if (!currentRideSection || !noAgentRideLabel) return;
+      if (!assignedRide) {
+        currentRideSection.classList.add("hidden");
+        noAgentRideLabel.style.display = "block";
+        return;
+      }
+      currentRideSection.classList.remove("hidden");
+      noAgentRideLabel.style.display = "none";
+
+      const nameSpan = document.getElementById("agent-rider-name");
+      const pickupXSpan = document.getElementById("agent-pickup-x");
+      const pickupYSpan = document.getElementById("agent-pickup-y");
+      const dropoffXSpan = document.getElementById("agent-dropoff-x");
+      const dropoffYSpan = document.getElementById("agent-dropoff-y");
+      const startRideId = document.getElementById("start-ride-id");
+      const completeRideId = document.getElementById("complete-ride-id");
+      const pickupXHidden = document.getElementById("pickupX-hidden");
+      const pickupYHidden = document.getElementById("pickupY-hidden");
+
+      if (nameSpan) {
+        if (rideUser && rideUser.fname) {
+          nameSpan.textContent = rideUser.fname + " " + (rideUser.lname || "");
+        } else {
+          nameSpan.textContent = "Unknown";
+        }
+      }
+
+      if (pickupXSpan) pickupXSpan.textContent = assignedRide.pickupLocation.x;
+      if (pickupYSpan) pickupYSpan.textContent = assignedRide.pickupLocation.y;
+      if (dropoffXSpan)
+        dropoffXSpan.textContent = assignedRide.dropoffLocation.x;
+      if (dropoffYSpan)
+        dropoffYSpan.textContent = assignedRide.dropoffLocation.y;
+
+      if (startRideId) startRideId.value = assignedRide._id;
+      if (completeRideId) completeRideId.value = assignedRide._id;
+      if (pickupXHidden) pickupXHidden.value = assignedRide.pickupLocation.x;
+      if (pickupYHidden) pickupYHidden.value = assignedRide.pickupLocation.y;
+
+      if (!gameInitialized) {
+        setupGame(assignedRide);
+        gameInitialized = true;
+      }
+    }
+
+    async function fetchAgentState() {
+      try {
+        const response = await fetch("/ride/agent/state");
+        if (!response.ok) {
+          return;
+        }
+        const data = await response.json();
+        if (!data.success) {
+          return;
+        }
+        renderRideRequests(data.pendingRides || []);
+        renderCurrentRide(data.assignedRide || null, data.rideUser || null);
+      } catch (error) {
+        console.error("agent state margya:", error);
+      }
+    }
+
+    async function handleAcceptRide(e, rideId) {
+      e.preventDefault();
+      try {
+        const response = await fetch("/ride/accept", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ rideId }),
+        });
+        const data = await response.json();
+        if (data.success) {
+          await fetchAgentState();
+        } else {
+          alert(data.message || "Error accepting ride. Please try again.");
+        }
+      } catch (error) {
+        console.error("accept ride margya:", error);
+        alert("Error accepting ride. Please try again.");
+      }
+    }
+
+    window.handleAcceptRide = handleAcceptRide;
+
+    function setupGame(rideData) {
+      const canvas = document.getElementById("agent-map");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      const statusLabel = document.getElementById("game-status");
+      const startButton = document.getElementById("start-button");
+      const completeButton = document.getElementById("complete-button");
+      const img = new Image();
+      img.src = "/map.png";
+
+      let agentX = 20;
+      let agentY = 20;
+      const pickupX = rideData.pickupLocation.x;
+      const pickupY = rideData.pickupLocation.y;
+      const dropoffX = rideData.dropoffLocation.x;
+      const dropoffY = rideData.dropoffLocation.y;
+      let ready = false;
+      let pickedUp = false;
+      let rideStarted = rideData.status === "ongoing";
+      let dropoffReached = false;
+
+      img.onload = function () {
+        canvas.width = img.width;
+        canvas.height = img.height;
+        ready = true;
+        if (rideStarted) {
+          agentX = pickupX;
+          agentY = pickupY;
+          if (startButton) startButton.disabled = true;
+          if (statusLabel) {
+            statusLabel.textContent =
+              "Ride is ongoing. Drive to the dropoff location.";
+          }
+        }
+        draw();
+      };
+
+      function draw() {
+        if (!ready) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "blue";
+        ctx.fillRect(pickupX - 5, pickupY - 5, 10, 10);
+        ctx.fillStyle = "green";
+        ctx.fillRect(dropoffX - 5, dropoffY - 5, 10, 10);
+        ctx.fillStyle = "red";
+        ctx.fillRect(agentX - 5, agentY - 5, 10, 10);
+      }
+
+      function clamp(value, min, max) {
+        return Math.max(min, Math.min(max, value));
+      }
+
+      function checkPickup() {
+        const distance = Math.hypot(agentX - pickupX, agentY - pickupY);
+        if (distance <= 12 && !pickedUp) {
+          pickedUp = true;
+          if (statusLabel) {
+            statusLabel.textContent =
+              "Passenger reached. Submit start form to begin ride.";
+          }
+          if (startButton) startButton.disabled = false;
+          const pickupAgentX = document.getElementById("pickupAgentX");
+          const pickupAgentY = document.getElementById("pickupAgentY");
+          if (pickupAgentX) pickupAgentX.value = agentX;
+          if (pickupAgentY) pickupAgentY.value = agentY;
+        }
+      }
+
+      function checkDropoff() {
+        const distance = Math.hypot(agentX - dropoffX, agentY - dropoffY);
+        if (distance <= 12 && rideStarted && !dropoffReached) {
+          dropoffReached = true;
+          if (statusLabel) {
+            statusLabel.textContent =
+              "Dropoff reached. Submit complete form to finish ride.";
+          }
+          if (completeButton) completeButton.disabled = false;
+          const dropoffAgentX = document.getElementById("dropoffAgentX");
+          const dropoffAgentY = document.getElementById("dropoffAgentY");
+          if (dropoffAgentX) dropoffAgentX.value = agentX;
+          if (dropoffAgentY) dropoffAgentY.value = agentY;
+        }
+      }
+
+      function move(dx, dy) {
+        if (!ready) {
+          if (statusLabel) {
+            statusLabel.textContent = "Map loading. Please wait.";
+          }
+          return;
+        }
+
+        if (!rideStarted && pickedUp) {
+          if (statusLabel) {
+            statusLabel.textContent =
+              "Submit the start form before driving to dropoff.";
+          }
+          return;
+        }
+
+        agentX = clamp(agentX + dx, 0, canvas.width);
+        agentY = clamp(agentY + dy, 0, canvas.height);
+
+        if (!pickedUp) {
+          if (statusLabel) {
+            statusLabel.textContent =
+              "Move with W, A, S, D to reach the passenger, then start the ride.";
+          }
+        } else if (!rideStarted) {
+          if (statusLabel) {
+            statusLabel.textContent =
+              "Passenger reached. Submit the start form to begin driving.";
+          }
+        } else if (!dropoffReached) {
+          if (statusLabel) {
+            statusLabel.textContent =
+              "Ride ongoing. Drive to the dropoff location.";
+          }
+        }
+
+        draw();
+        checkPickup();
+        if (rideStarted) {
+          checkDropoff();
+        }
+      }
+
+      document.addEventListener("keydown", function (event) {
+        const key = event.key.toLowerCase();
+        if (key === "w") {
+          move(0, -10);
+        } else if (key === "s") {
+          move(0, 10);
+        } else if (key === "a") {
+          move(-10, 0);
+        } else if (key === "d") {
+          move(10, 0);
+        }
+      });
+
+      const startForm = document.getElementById("start-form");
+      if (startForm) {
+        startForm.addEventListener("submit", async function (e) {
+          e.preventDefault();
+          const rideId = document.getElementById("start-ride-id").value;
+          const agentXVal = document.getElementById("pickupAgentX").value;
+          const agentYVal = document.getElementById("pickupAgentY").value;
+          const pickupXVal = document.getElementById("pickupX-hidden").value;
+          const pickupYVal = document.getElementById("pickupY-hidden").value;
+
+          try {
+            const response = await fetch("/ride/start", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                rideId,
+                agentX: agentXVal,
+                agentY: agentYVal,
+                pickupX: pickupXVal,
+                pickupY: pickupYVal,
+              }),
+            });
+            const data = await response.json();
+            if (data.success) {
+              rideStarted = true;
+              dropoffReached = false;
+              if (startButton) startButton.disabled = true;
+              if (completeButton) completeButton.disabled = true;
+              if (statusLabel) {
+                statusLabel.textContent = "Ride is ongoing. Drive to dropoff.";
+              }
+            } else {
+              alert(data.message || "Error starting ride.");
+            }
+          } catch (error) {
+            console.error("start ride margya:", error);
+            alert("Error starting ride.");
+          }
+        });
+      }
+
+      const completeForm = document.getElementById("complete-form");
+      if (completeForm) {
+        completeForm.addEventListener("submit", async function (e) {
+          e.preventDefault();
+          const rideId = document.getElementById("complete-ride-id").value;
+          const agentXVal = document.getElementById("dropoffAgentX").value;
+          const agentYVal = document.getElementById("dropoffAgentY").value;
+
+          try {
+            const response = await fetch("/ride/complete", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                rideId,
+                agentX: agentXVal,
+                agentY: agentYVal,
+              }),
+            });
+            const data = await response.json();
+            if (data.success) {
+              dropoffReached = true;
+              if (completeButton) completeButton.disabled = true;
+              if (statusLabel) {
+                statusLabel.textContent = "Ride completed.";
+              }
+            } else {
+              alert(data.message || "Error completing ride.");
+            }
+          } catch (error) {
+            console.error("complete ride margya:", error);
+            alert("Error completing ride.");
+          }
+        });
+      }
+    }
+
+    renderRideRequests(state.pendingRides || []);
+    renderCurrentRide(state.assignedRide || null, state.rideUser || null);
+    setInterval(fetchAgentState, 3000);
+  })();
+</script>
+<% } %>

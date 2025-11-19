@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>etinuxE</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400..700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=Stack+Sans+Notch:wght@200..700&display=swap");
+      @font-face {
+        font-family: "Pixeloid Sans";
+        src: url("fonts/PixeloidSans.ttf") format("ttf"),
+          url("fonts/PixeloidSans-Bold.ttf") format("ttf");
+      }
+      body {
+        font-family: "Stack Sans Notch", monospace;
+        font-weight: 2000;
+        background-color: #000;
+        color: #e0e0e0;
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+        filter: blur(0.6px);
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      h1 {
+        font-family: "Pixelify Sans", "Pixeloid Sans", sans-serif;
+      }
+      .crtoverlay {
+        background: linear-gradient(
+          rgba(100, 100, 100, 0.3) 50%,
+          transparent 50%
+        );
+        background-size: 100% 6px;
+        animation-name: flicker;
+        animation-duration: 0.8s;
+        animation-iteration-count: infinite;
+        z-index: 10000;
+        pointer-events: none;
+        width: 100vw;
+        height: 100vh;
+        position: fixed;
+        top: 0;
+        left: 0;
+      }
+
+      .parentScreen {
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+        position: relative;
+      }
+
+      #initialLogsScreen {
+        width: 98vw;
+        height: calc(100vh - 2vw);
+        margin: 0px;
+        overflow: auto;
+        margin: 1vw;
+        display: none;
+      }
+
+      #initialLogsScreen p {
+        color: #1abcfe;
+        margin: 0;
+        line-height: 1.35;
+      }
+
+      #bootLogoScreen {
+        display: none;
+        justify-content: center;
+        align-items: center;
+        width: 100vw;
+        height: 100vh;
+      }
+
+      #bootLogoScreen img {
+        width: 14vw;
+        height: auto;
+        animation-name: logo-fade;
+        animation-duration: 3s;
+        animation-iteration-count: 1;
+        opacity: 0;
+      }
+
+      #main {
+        display: none;
+      }
+
+      .topbar {
+        height: 5vh;
+        background: rgba(0, 0, 0, 0.8);
+        display: flex;
+        align-items: center;
+        padding: 0 0.75vw;
+        justify-content: space-between;
+      }
+      .topbar > * {
+        display: flex;
+        align-items: center;
+        flex: 1;
+      }
+
+      .topbar p {
+        cursor: pointer;
+      }
+
+      .display {
+        height: 85vh;
+        background: transparent;
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-start;
+        flex-wrap: wrap;
+        align-content: flex-start;
+        padding-top: 1vh;
+      }
+
+      .wallpaperIcon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        color: white;
+        margin-bottom: 2vh;
+        padding: 1vh;
+        transition: 0.12s;
+      }
+
+      .wallpaperIcon p {
+        margin: 0;
+        margin-top: -1.5vh;
+        font-size: 2.2vh;
+      }
+
+      .wallpaperIconImg {
+        height: 15vh;
+        width: auto;
+        cursor: pointer;
+      }
+
+      .wallpaperIcon:hover {
+        transform: scale(1.1, 1.1);
+      }
+
+      .taskbar {
+        height: 10vh;
+        background: rgba(0, 0, 0, 0.8);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 1vw;
+      }
+
+      .taskbarIcon {
+        cursor: pointer;
+        transition: 0.12s;
+      }
+
+      .taskbarIcon:hover {
+        transform: scale(1.2, 1.2);
+      }
+
+      .taskbarIcon img {
+        height: 9vh;
+      }
+
+      .wallpaper {
+        position: fixed;
+        top: 0;
+        left: 0;
+        z-index: -1;
+        pointer-events: none;
+        width: 100vw;
+        height: 100vh;
+        object-fit: cover;
+      }
+
+      .window-topbar {
+        background: #777;
+        height: 3vh;
+        display: flex;
+        align-items: center;
+        font-size: 2vh;
+        color: black;
+        width: 100%;
+        padding: 0 1vh;
+      }
+
+      .window-topbar div {
+        flex: 1;
+      }
+
+      .window-topbar-title {
+        justify-self: center;
+        flex: 1;
+        text-align: center;
+      }
+
+      .window-topbar-close {
+        justify-self: flex-end;
+        flex: 1;
+        text-align: right;
+      }
+
+      .window {
+        display: none;
+        transform: scale(0, 0);
+        animation-name: zoomin;
+        animation-duration: 0.38s;
+        animation-fill-mode: forwards;
+      }
+
+      .topbar-time span {
+        display: inline;
+      }
+
+      .login-dialogue {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.7);
+        position: absolute;
+        top: 0;
+        left: 0;
+        flex-direction: column;
+      }
+
+      .login-dialogue form {
+        display: flex;
+        align-items: center;
+        flex-direction: column;
+      }
+
+      .login-dialogue input {
+        width: 30vw;
+        font-size: 1.3vw;
+        border: 3px solid #1abcfe;
+        border-radius: 100vw;
+        background: #000;
+        outline: none;
+        font-family: "Pixelify Sans";
+        padding: 0.8vw;
+        margin-bottom: 1vh;
+        color: white;
+      }
+
+      .login-dialogue h1 {
+        font-size: 3.5vw;
+        margin: 1.5vh 0;
+      }
+
+      .login-dialogue button {
+        border: none;
+        border-radius: 100vw;
+        width: 30vw;
+        background: #1abcfe;
+        outline: none;
+        cursor: pointer;
+        transition: 0.3s;
+        font-size: 1.3vw;
+        font-family: "Pixelify Sans";
+        padding: 0.8vw 0;
+      }
+
+      /* .login-dialogue */
+
+      @keyframes flicker {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.92;
+        }
+      }
+
+      @keyframes logo-fade {
+        0% {
+          opacity: 0;
+        }
+        25% {
+          opacity: 1;
+        }
+        75% {
+          opacity: 1;
+        }
+        100% {
+          opacity: 0;
+        }
+      }
+
+      @keyframes zoomin {
+        0% {
+          transform: scale(0, 0);
+        }
+        100% {
+          transform: scale(1, 1);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="crtoverlay"></div>
+    <div id="parent" class="parentScreen">
+      <div id="initialLogsScreen">
+        <p>[0000.0001] INIT: Power-on self test starting</p>
+        <p>[0000.0002] CPU: ZX-940 Core @ 2.13 MHz detected</p>
+      </div>
+      <div id="bootLogoScreen">
+        <img src="/logo.png" />
+      </div>
+      <div id="main" class="mainScreen">
+        <img src="/wallpaper.webp" class="wallpaper" />
+        <div id="topbar" class="topbar">
+          <div style="justify-content: flex-start; gap: 1.2vw">
+            <img src="/logo-white.png" style="height: 3.5vh; width: auto" />
+            <p>File</p>
+            <p>Edit</p>
+            <p>View</p>
+            <p>Window</p>
+          </div>
+          <div
+            style="
+              display: flex;
+              justify-content: center;
+              align-items: flex-start;
+            "
+            class="topbar-time"
+          >
+            <span id="time-hours">00</span>:<span id="time-minutes">00</span
+            >:<span id="time-seconds">00</span>
+          </div>
+          <div style="justify-content: flex-end; gap: 1vw">
+            <img src="/icons/wifi.png" style="height: 3.5vh; width: auto" />
+            <img src="/icons/battery.png" style="height: 3.5vh; width: auto" />
+          </div>
+        </div>
+        <div class="display">
+          <% if (user) { %> <%- include('terminal') %> <%- include('patient') %>
+          <%- include('stock') %> <%- include('ride') %> <%-
+          include('ride-agent') %> <%- include('receive') %> <%-
+          include('doctor') %>
+          <div class="wallpaperIcon" onclick="openWindow('terminal')">
+            <img src="/icons/terminal.png" class="wallpaperIconImg" />
+            <p>Terminal</p>
+          </div>
+          <div class="wallpaperIcon" onclick="openWindow('terminal')">
+            <img src="/icons/file.png" class="wallpaperIconImg" />
+            <p>Journal</p>
+          </div>
+          <div class="wallpaperIcon" onclick="openWindow('terminal')">
+            <img src="/icons/folder.png" class="wallpaperIconImg" />
+            <p>Folder</p>
+          </div>
+          <div class="wallpaperIcon" onclick="openWindow('terminal')">
+            <img src="/icons/potion.png" class="wallpaperIconImg" />
+            <p>Serum</p>
+          </div>
+          <div class="wallpaperIcon" onclick="openWindow('stock')">
+            <img src="/icons/notes.png" class="wallpaperIconImg" />
+            <p>Notes</p>
+          </div>
+          <div class="wallpaperIcon" onclick="openWindow('vectura')">
+            <img src="/icons/vectura.png" class="wallpaperIconImg" />
+            <p>Transport</p>
+          </div>
+          <div class="wallpaperIcon" onclick="openWindow('di-medela')">
+            <img src="/icons/heart.png" class="wallpaperIconImg" />
+            <p>Patient</p>
+          </div>
+          <div class="wallpaperIcon" onclick="openWindow('di-medela-doctor')">
+            <img src="/icons/person.png" class="wallpaperIconImg" />
+            <p>Doctor POV</p>
+          </div>
+          <% } else { %>
+          <div class="login-dialogue">
+            <form action="/login" method="POST">
+              <h1>LOGIN</h1>
+              <input type="email" name="email" placeholder="Enter email:" autocomplete="off" />
+              <input
+                type="password"
+                name="password"
+                placeholder="Enter password:"
+              />
+              <button type="submit">Login</button>
+              <% if (typeof error !== "undefined" && error) { %>
+              <p style="margin-top: 1vh;"><%= error %></p>
+              <% } %>
+            </form>
+          </div>
+          <% } %>
+        </div>
+        <div id="taskbar" class="taskbar">
+          <div class="taskbarIcon" onclick="openWindow('terminal')">
+            <img src="/icons/terminal.png" />
+          </div>
+          <div class="taskbarIcon" onclick="openWindow('p2p')">
+            <img src="/icons/terminal.png" />
+          </div>
+          <div class="taskbarIcon" onclick="openWindow('di-medela')">
+            <img src="/icons/notes.png" />
+          </div>
+          <div class="taskbarIcon" onclick="openWindow('di-medela-doctor')">
+            <img src="/icons/terminal.png" />
+          </div>
+          <div class="taskbarIcon" onclick="openWindow('stock')">
+            <img src="/icons/notes.png" />
+          </div>
+          <div class="taskbarIcon" onclick="openWindow('vectura')">
+            <img src="/icons/notes.png" />
+          </div>
+          <div class="taskbarIcon" onclick="openWindow('vectura-agent')">
+            <img src="/icons/notes.png" />
+          </div>
+        </div>
+      </div>
+    </div>
+    <script>
+      const currTime = new Date();
+      document.getElementById("time-hours").innerText = currTime
+        .getHours()
+        .toString()
+        .padStart(2, "0");
+      document.getElementById("time-minutes").innerText = currTime
+        .getMinutes()
+        .toString()
+        .padStart(2, "0");
+      document.getElementById("time-seconds").innerText = currTime
+        .getSeconds()
+        .toString()
+        .padStart(2, "0");
+
+      setInterval(() => {
+        var newTime = new Date();
+        console.log(newTime);
+        document.getElementById("time-hours").innerText = newTime
+          .getHours()
+          .toString()
+          .padStart(2, "0");
+        document.getElementById("time-minutes").innerText = newTime
+          .getMinutes()
+          .toString()
+          .padStart(2, "0");
+        document.getElementById("time-seconds").innerText = newTime
+          .getSeconds()
+          .toString()
+          .padStart(2, "0");
+      }, 1000);
+      var maxZedIndex = 1;
+      if (!localStorage.getItem("systemBooted")) {
+        const lines = `[0000.0003] CPU: Enabling extended addressing mode.... OK
+  [0000.0004] FPU: No math co-processor found (expected)
+  [0000.0005] MMU: Segment table allocated at 0x0000A000
+  [0000.0006] MMU: Paging disabled (legacy mode)
+  [0000.0010] SYS: Checking base memory 00000h–9FFFFh... PASSED
+  [0000.0012] SYS: Checking extended memory... 640 KB OK
+  [0000.0020] DMA: Controller 1 online
+  [0000.0021] DMA: Controller 2 online
+  [0000.0025] PIC: 8259 Master/Slave devices initialized
+  [0000.0026] PIT: System timer (8253) calibrated at 18.2 Hz
+  [0000.0030] ACPI: Not supported on this hardware
+  [0000.0033] VGA: MDA/CGA compatible adapter detected
+  [0000.0034] VGA: Loading text mode font... DONE
+  [0000.0040] KBD: IBM XT keyboard interface initialized
+  [0000.0042] KBD: Setting typematic rate… OK
+  [0000.0048] FLOPPY: Controller 0x3F0 responding
+  [0000.0049] FLOPPY: Drive A: 1.44MB 3½ detected
+  [0000.0050] IDE: Channel 0 primary master… OK
+  [0000.0051] IDE: Channel 0 primary slave… NONE
+  [0000.0052] IDE: Channel 1 secondary master… OK
+  [0000.0053] IDE: Channel 1 secondary slave… NONE
+  [0000.0060] HDD: Device 0 ATA-4 512MB spinning up...
+  [0000.0093] HDD: Spin-up complete
+  [0000.0094] HDD: SMART not supported
+  [0000.0100] FS: Superblock on partition 0 verified
+  [0000.0101] FS: Journaling disabled (legacy FS)
+  [0000.0110] NET: NE2000-compatible NIC detected
+  [0000.0111] NET: IRQ5 assigned
+  [0000.0120] CMOS: Real-time clock OK
+  [0000.0122] CMOS: Battery voltage low (2.1V)
+  [0000.0130] BOOT: Loading kernel stage 1 @0000:7C00
+  [0000.0135] BOOT: Entering protected mode... SUCCESS
+  [0000.0140] KERNEL: ZX/OS 1.14 build 00217 initializing
+  [0000.0141] KERNEL: Enabling interrupts
+  [0000.0142] KERNEL: Configuring memory map
+  [0000.0143] KERNEL: 632 KB usable, 8 KB reserved
+  [0000.0148] KERNEL: Setting up system call vector
+  [0000.0152] KERNEL: Initializing serial subsystem
+  [0000.0153] SERIAL: COM1 detected at 0x3F8
+  [0000.0154] SERIAL: COM2 detected at 0x2F8
+  [0000.0160] RNG: Hardware entropy not found, using pseudo-RNG seed 0x13F291
+  [0000.0165] VFS: Root filesystem mounted read-only
+  [0000.0167] VFS: Switching root to /dev/hda0
+  [0000.0170] DEV: /dev/tty0 allocated
+  [0000.0172] DEV: /dev/lp0 printer port initialized
+  [0000.0173] DEV: /dev/null driver online
+  [0000.0178] INIT: Launching userland stage...
+  [0000.0180] init: Version 0.4 (sysv-compatible)
+  [0000.0181] init: Reading /etc/rc.conf
+  [0000.0185] svc: Starting system logger… OK
+  [0000.0188] svc: Starting network daemon… OK
+  [0000.0190] NET: Configuring NE2000
+  [0000.0191] NET: MAC 02:AF:11:00:CD:3A
+  [0000.0193] NET: DHCP request sent
+  [0000.0240] NET: DHCP response received
+  [0000.0242] NET: Assigned IP 192.168.0.47
+  [0000.0244] NET: Gateway 192.168.0.1
+  [0000.0246] NET: DNS set to 9.9.9.9
+  [0000.0250] SND: AdLib compatible device found
+  [0000.0253] SND: Initializing FM synthesis chip… OK
+  [0000.0260] USB: Uh… USB not invented yet. Skipping.
+  [0000.0265] CLOCK: System clock synchronized to RTC
+  [0000.0270] BOOT: Executing /etc/rc.d/early-services
+  [0000.0271] rc: Loading legacy modules
+  [0000.0272] modprobe: lp… loaded
+  [0000.0273] modprobe: gameport… loaded
+  [0000.0274] modprobe: snd-fm… loaded
+  [0000.0280] AUTH: Loading shadow password subsystem
+  [0000.0281] AUTH: Security level LOW
+  [0000.0283] AUTH: PAM not supported (good luck)
+  [0000.0290] SCHED: Enabling round-robin scheduler
+  [0000.0300] TERM: Setting TERM=vt220
+  [0000.0305] MISC: Cleaning temporary memory blocks… DONE
+  [0000.0310] RAND: Seeding urandom from PRNG… OK
+  [0000.0320] PROC: Starting system utilities
+  [0000.0321] cron: Daemon starting
+  [0000.0323] cron: Loaded 3 jobs
+  [0000.0330] syswatch: Monitoring 32 processes
+  [0000.0340] TEMP: CPU temperature 33°C
+  [0000.0350] BAT: No battery detected (desktop)
+  [0000.0360] STORAGE: Scanning removable media
+  [0000.0361] FLOPPY: No disk inserted in A:
+  [0000.0370] BOOTLOG: Writing startup signature
+  [0000.0375] BOOTLOG: Timestamp appended
+  [0000.0378] SYS: Enabling extended diagnostics
+  [0000.0381] DIAG: Checking IRQ table… OK
+  [0000.0382] DIAG: Checking DMA channels… OK
+  [0000.0383] DIAG: Checking PCI enumeration… NONE FOUND
+  [0000.0390] MEMTEST: Quick test starting (8 patterns)
+  [0000.0395] MEMTEST: Pattern 1/8… OK
+  [0000.0400] MEMTEST: Pattern 2/8… OK
+  [0000.0405] MEMTEST: Pattern 3/8… OK
+  [0000.0410] MEMTEST: Pattern 4/8… OK
+  [0000.0415] MEMTEST: Pattern 5/8… OK
+  [0000.0420] MEMTEST: Pattern 6/8… OK
+  [0000.0425] MEMTEST: Pattern 7/8… OK
+  [0000.0430] MEMTEST: Pattern 8/8… OK
+  [0000.0440] MEMTEST: Completed successfully
+  [0000.0450] GPU: Loading character generator ROM
+  [0000.0453] GPU: Switching to text mode 80×25
+  [0000.0460] KBD: Loading keymap us-ascii
+  [0000.0463] KBD: Key repeat enabled
+  [0000.0470] SYS: Transitioning to multi-user mode
+  [0000.0475] rc: Running /etc/rc.d/network
+  [0000.0476] rc: Running /etc/rc.d/printer
+  [0000.0480] rc: Running /etc/rc.d/filesystem
+  [0000.0481] fsck: /dev/hda0 CLEAN (0 errors)
+  [0000.0490] LOGIN: Initializing tty1
+  [0000.0493] LOGIN: Initializing tty2
+  [0000.0496] LOGIN: Initializing tty3
+  [0000.0500] LOGIN: Spawning console sessions
+  [0000.0510] LOCALE: Default locale C
+  [0000.0512] LOCALE: No UTF-8 support compiled
+  [0000.0520] SYS: Loading message catalog… OK
+  [0000.0525] SYS: Loading motd… OK
+  [0000.0530] NET: ARP table initialized
+  [0000.0540] NET: Listening on port 23 (telnet)
+  [0000.0545] NET: Listening on port 37 (time)
+  [0000.0550] NET: Listening on port 79 (finger)
+  [0000.0560] NET: Firewall rules loaded (3 ALLOW, 0 DENY)
+  [0000.0570] DEV: Mounting /dev/fd0 read-only
+  [0000.0580] SHELL: /bin/sh present
+  [0000.0583] SHELL: Interactive mode enabled
+  [0000.0590] CLOCK: Uptime counter started
+  [0000.0600] POWER: Standby mode not supported
+  [0000.0610] SYS: Optimizing memory layout… DONE
+  [0000.0620] RNG: Reseeding with system timer jitter… DONE
+  [0000.0630] PRINT: LPT1 online
+  [0000.0640] CFG: Loading profile /etc/profile
+  [0000.0650] CFG: Loading aliases
+  [0000.0660] CFG: Loading environment vars
+  [0000.0670] USB: Still not invented. Skipping again.
+  [0000.0680] LOGGER: Boot messages archived
+  [0000.0690] BOOT: Stage finalizing
+  [0000.0695] BOOT: Clearing uninitialized memory
+  [0000.0700] SERVICE: spooler online
+  [0000.0710] SERVICE: msgqueue online
+  [0000.0720] SERVICE: diagnostics online
+  [0000.0730] MODULE: random-seed initialized
+  [0000.0740] MODULE: retro-compat enabled
+  [0000.0750] MODULE: event-queue ready
+  [0000.0760] MODULE: text-render pipeline ready
+  [0000.0770] SYS: Final device scan
+  [0000.0775] SYS: COM3… not found
+  [0000.0776] SYS: COM4… not found
+  [0000.0780] SYS: LPT2… not found
+  [0000.0790] SYS: Gameport device idle
+  [0000.0800] SYS: Beep driver ready
+  [0000.0810] CONSOLE: Setting cursor shape… BLOCK
+  [0000.0820] CONSOLE: Setting scrollback buffer to 64 KB
+  [0000.0830] fsync: Syncing real-time clock… DONE
+  [0000.0840] fsync: Syncing disks… DONE
+  [0000.0850] time: System time 1989-04-17 03:22:11
+  [0000.0860] mount: Checking remote mounts… NONE
+  [0000.0870] NET: ICMP online
+  [0000.0880] NET: Broadcast 255.255.255.255 reachable
+  [0000.0890] NET: Link quality GOOD
+  [0000.0900] SECURITY: Minimal protection enabled
+  [0000.0910] SECURITY: Root login permitted from console
+  [0000.0920] SYS: Preparing login interface
+  [0000.0930] SYS: System ready for user input
+  [0000.0940] *** SYSTEM BOOT COMPLETE ***
+  [0000.0950] ---------------------------------------
+  [0000.0960]      Welcome to etinuxE/OS 1.14
+  [0000.0970] ---------------------------------------
+  [0000.0980] Starting GUI...`.split("\n");
+        var counter = 0;
+        const initLogsElement = document.getElementById("initialLogsScreen");
+        initLogsElement.style.display = "block";
+        setTimeout(() => {
+          let initialInterval = setInterval(() => {
+            const newP = document.createElement("p");
+            newP.innerText = lines[counter];
+            initLogsElement.appendChild(newP);
+            initLogsElement.scrollTop = initLogsElement.scrollHeight;
+            counter++;
+            if (counter >= lines.length) {
+              clearInterval(initialInterval);
+              setTimeout(() => {
+                localStorage.setItem("systemBooted", "true");
+                initLogsElement.style.display = "none";
+                document.getElementById("bootLogoScreen").style.display =
+                  "flex";
+                setTimeout(() => {
+                  document.getElementById("bootLogoScreen").style.display =
+                    "none";
+                  document.getElementById("main").style.display = "block";
+                }, 3000);
+              }, 300);
+            }
+          }, 15);
+        }, 200);
+      } else {
+        document.getElementById("main").style.display = "block";
+      }
+
+      function openWindow(id) {
+        document.getElementById(id).style.display = "block";
+        document.getElementById(id).style.zIndex = (maxZedIndex + 1).toString();
+        document.getElementById(id).click();
+        maxZedIndex++;
+      }
+
+      function closeWindow(id) {
+        document.getElementById(id).style.display = "none";
+        document.getElementById(id).style.transform = "scale(0,0)";
+      }
+    </script>
+  </body>
+</html>

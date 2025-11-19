@@ -1,0 +1,270 @@
+<style>
+  .hidden {
+    display: none;
+  }
+  .vectura-window {
+    position: absolute;
+    width: 60vw;
+    height: 60vh;
+    background-color: #000;
+    color: #1abcfe;
+    top: 7.5vh;
+    left: 10vw;
+  }
+
+  .vectura-window-main {
+    margin: 0.5vw;
+    overflow: auto;
+    height: calc(60vh - 1vw - 3vh);
+    margin: 0;
+    padding: 0;
+  }
+  .ride-map {
+    width: 90%;
+    height: auto;
+    border: 2px solid #1abcfe;
+    cursor: crosshair;
+  }
+</style>
+
+<div class="main window vectura-window" id="vectura">
+  <%- include("components/WindowBar", {title: "Vectura", id: "vectura"}) %>
+  <div class="vectura-window-main" id="vectura-window-main">
+    <div class="accepted-ride <%= ride ? '' : 'hidden' %>" id="accepted-ride">
+      <% if (ride) { %>
+      <h2>Current Ride</h2>
+      <p class="status" id="status">Status: <%= ride.status %></p>
+      <p class="pickup" id="pickup">
+        Pickup: (<%= ride.pickupLocation.x %>, <%= ride.pickupLocation.y %>)
+      </p>
+      <p class="dropoff" id="dropoff">
+        Dropoff: (<%= ride.dropoffLocation.x %>, <%= ride.dropoffLocation.y %>)
+      </p>
+      <p class="assigned-agent" id="assigned-agent">
+        Assigned agent: <%= ride.agentId || "Pending" %>
+      </p>
+      <p class="date" id="date">
+        Requested on: <%= ride.date.toLocaleString() %>
+      </p>
+      <% } else { %>
+      <h2>Current Ride</h2>
+      <p id="status">Status: pending</p>
+      <p id="pickup">Pickup: (0, 0)</p>
+      <p id="dropoff">Dropoff: (0, 0)</p>
+      <p id="assigned-agent">Assigned agent: Pending</p>
+      <p id="date">Requested on: --</p>
+      <% } %>
+    </div>
+    <div
+      class="unaccepted-ride <%= ride ? 'hidden' : '' %>"
+      id="unaccepted-ride"
+    >
+      <section>
+        <h2>Map</h2>
+        <p>Click to set up coords. The top-left corner is (0, 0).</p>
+        <img id="ride-map" class="ride-map" src="/map.png" draggable="false" />
+      </section>
+
+      <section>
+        <h2>Coords</h2>
+        <p>choose plej</p>
+        <label>
+          <input type="radio" name="target" value="pickup" checked /> Pickup
+        </label>
+        <label>
+          <input type="radio" name="target" value="dropoff" /> Dropoff
+        </label>
+        <p>Currently setting: <span id="current-target">pickup</span></p>
+        <p>Pickup: <span id="pickup-display">not set</span></p>
+        <p>Dropoff: <span id="dropoff-display">not set</span></p>
+        <button type="button" id="reset-btn">Clear points</button>
+      </section>
+
+      <section>
+        <h2>Submit Request</h2>
+        <form id="ride-form" onclick="handleSubmitRideRequest(event)">
+          <input type="hidden" name="pickupX" id="pickupX" />
+          <input type="hidden" name="pickupY" id="pickupY" />
+          <input type="hidden" name="dropoffX" id="dropoffX" />
+          <input type="hidden" name="dropoffY" id="dropoffY" />
+          <p>select both pickup and dropoff.</p>
+          <button type="submit" id="submit-btn" disabled>Request pickup</button>
+        </form>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+  const handleSubmitRideRequest = async (e) => {
+    e.preventDefault();
+    const pickupX = document.getElementById("pickupX").value;
+    const pickupY = document.getElementById("pickupY").value;
+    const dropoffX = document.getElementById("dropoffX").value;
+    const dropoffY = document.getElementById("dropoffY").value;
+
+    await fetch("/ride/request", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        pickupX,
+        pickupY,
+        dropoffX,
+        dropoffY,
+      }),
+    })
+      .then((response) => response.json())
+      .then((data) => {
+        if (data.success) {
+          console.log("ride req");
+          fetchUserState();
+        } else {
+          alert("Error requesting ride: " + data.message);
+        }
+      })
+      .catch((error) => {
+        console.error("request margya:", error);
+        alert("Error requesting ride.");
+      });
+  };
+
+  async function fetchUserState() {
+    try {
+      const response = await fetch("/ride/user/state");
+      if (!response.ok) return;
+      const data = await response.json();
+      if (!data.success) return;
+
+      if (!data.ride) {
+        return;
+      }
+
+      const statusEl = document.getElementById("status");
+      const pickupEl = document.getElementById("pickup");
+      const dropoffEl = document.getElementById("dropoff");
+      const assignedAgentEl = document.getElementById("assigned-agent");
+      const dateEl = document.getElementById("date");
+      const acceptedRide = document.getElementById("accepted-ride");
+      const unacceptedRide = document.getElementById("unaccepted-ride");
+
+      if (statusEl) {
+        statusEl.textContent = "Status: " + data.ride.status;
+      }
+      if (pickupEl) {
+        pickupEl.textContent =
+          "Pickup: (" +
+          data.ride.pickupLocation.x +
+          ", " +
+          data.ride.pickupLocation.y +
+          ")";
+      }
+      if (dropoffEl) {
+        dropoffEl.textContent =
+          "Dropoff: (" +
+          data.ride.dropoffLocation.x +
+          ", " +
+          data.ride.dropoffLocation.y +
+          ")";
+      }
+      if (assignedAgentEl) {
+        const agentName =
+          data.assignedAgent && data.assignedAgent.fname
+            ? data.assignedAgent.fname +
+              (data.assignedAgent.lname ? " " + data.assignedAgent.lname : "")
+            : data.ride.agentId || "Pending";
+        assignedAgentEl.textContent = "Assigned agent: " + agentName;
+      }
+      if (dateEl) {
+        dateEl.textContent =
+          "Requested on: " + new Date(data.ride.date).toLocaleString();
+      }
+      if (acceptedRide && unacceptedRide) {
+        acceptedRide.style.display = "block";
+        unacceptedRide.style.display = "none";
+      }
+    } catch (error) {
+      console.error("state margya:", error);
+    }
+  }
+
+  setInterval(fetchUserState, 3000);
+
+  const mapImg = document.getElementById("ride-map");
+  const selectionRadios = document.querySelectorAll('input[name="target"]');
+  const pickupDisplay = document.getElementById("pickup-display");
+  const dropoffDisplay = document.getElementById("dropoff-display");
+  const currentTargetLabel = document.getElementById("current-target");
+  const pickupXInput = document.getElementById("pickupX");
+  const pickupYInput = document.getElementById("pickupY");
+  const dropoffXInput = document.getElementById("dropoffX");
+  const dropoffYInput = document.getElementById("dropoffY");
+  const submitBtn = document.getElementById("submit-btn");
+  const resetBtn = document.getElementById("reset-btn");
+
+  let currentTarget = "pickup";
+  let nativeWidth = 0;
+  let nativeHeight = 0;
+
+  function setNativeDimensions() {
+    nativeWidth = mapImg.naturalWidth || mapImg.clientWidth;
+    nativeHeight = mapImg.naturalHeight || mapImg.clientHeight;
+  }
+
+  if (mapImg.complete) {
+    setNativeDimensions();
+  } else {
+    mapImg.addEventListener("load", setNativeDimensions);
+  }
+
+  selectionRadios.forEach((radio) => {
+    radio.addEventListener("change", (e) => {
+      currentTarget = e.target.value;
+      currentTargetLabel.textContent = currentTarget;
+    });
+  });
+
+  function updateSubmitState() {
+    const hasPickup = pickupXInput.value && pickupYInput.value;
+    const hasDropoff = dropoffXInput.value && dropoffYInput.value;
+    submitBtn.disabled = !(hasPickup && hasDropoff);
+  }
+
+  function formatCoords(x, y) {
+    return `(${x.toFixed(1)}, ${y.toFixed(1)})`;
+  }
+
+  mapImg.addEventListener("click", (event) => {
+    if (!nativeWidth || !nativeHeight) return;
+
+    const rect = mapImg.getBoundingClientRect();
+    const offsetX = event.clientX - rect.left;
+    const offsetY = event.clientY - rect.top;
+    const relX = Math.min(Math.max(offsetX / rect.width, 0), 1);
+    const relY = Math.min(Math.max(offsetY / rect.height, 0), 1);
+
+    const coordX = relX * nativeWidth;
+    const coordY = relY * nativeHeight;
+
+    if (currentTarget === "pickup") {
+      pickupXInput.value = coordX;
+      pickupYInput.value = coordY;
+      pickupDisplay.textContent = formatCoords(coordX, coordY);
+    } else {
+      dropoffXInput.value = coordX;
+      dropoffYInput.value = coordY;
+      dropoffDisplay.textContent = formatCoords(coordX, coordY);
+    }
+    updateSubmitState();
+  });
+
+  resetBtn.addEventListener("click", () => {
+    [pickupXInput, pickupYInput, dropoffXInput, dropoffYInput].forEach(
+      (input) => (input.value = "")
+    );
+    pickupDisplay.textContent = "not set";
+    dropoffDisplay.textContent = "not set";
+    submitBtn.disabled = true;
+  });
+</script>

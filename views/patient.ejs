@@ -1,0 +1,247 @@
+<style>
+  .di-medela-window {
+    position: absolute;
+    width: 60vw;
+    height: 60vh;
+    background-color: #000;
+    color: #1abcfe;
+    top: 7.5vh;
+    left: 10vw;
+  }
+
+  .di-medela-window-main {
+    margin: 0.5vw;
+    overflow: auto;
+    height: calc(60vh - 1vw - 3vh);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  
+  .di-medela-window-main span {
+    color: white;
+    margin-bottom: 0.5vh;
+    display: block;
+  }
+
+  .hidden {
+    display: none;
+  }
+
+  #feedback-list p {
+    color: white;
+  }
+</style>
+<div id="di-medela" class="di-medela-window window">
+  <%- include("components/WindowBar", {title: "di Medela", id: "di-medela"}) %>
+  <div class="di-medela-window-main" id="di-medela-main">
+    <p style="font-size: 3vw">di Medela</p>
+
+    <div
+      id="patient-verified-view"
+      class="<%= patientData && patientData.verified ? '' : 'hidden' %>"
+    >
+      <h2 style="margin-bottom: 0.5vh;">Your Request Details</h2>
+      <p id="patient-illness">
+        Illness<br><span><%= patientData && patientData.illness ? patientData.illness :
+        '' %></span>
+      </p>
+      <p id="patient-medication">
+        Medication<br><span><%= patientData && patientData.medication ?
+        patientData.medication : '' %></span>
+      </p>
+      <p id="patient-doctor">
+        Doctor<br><span><%= patientData && patientData.doctor ? patientData.doctor : ''
+        %></span>
+      </p>
+
+      <div id="patient-feedback-section">
+        <label for="feedback">Provide Feedback</label><br>
+        <input type="text" id="feedback" name="feedback" class="doctor-input" placeholder="Your feedback:" />
+        <br />
+        <button type="button" id="feedback-submit-btn" class="dabba">Submit</button>
+
+        <h3 style="margin-top: 2.2vh;">Previous feedbacks:</h3>
+        <ul id="feedback-list">
+          <% if (patientData && patientData.feedbacks) { %> <%
+          patientData.feedbacks.forEach((feedback) => { %>
+          <p><%= feedback[0] %></p>
+          <% }); %> <% } %>
+        </ul>
+      </div>
+    </div>
+
+    <div
+      id="patient-pending-view"
+      class="<%= patientData && !patientData.verified ? '' : 'hidden' %>"
+    >
+      <h2>We are checking</h2>
+      <p id="pending-illness">
+        Your illness: <%= patientData && patientData.illness ?
+        patientData.illness : '' %>
+      </p>
+      <p id="pending-details">
+        Your explanation: <%= patientData && patientData.details ?
+        patientData.details : '' %>
+      </p>
+    </div>
+
+    <div id="patient-new-view" class="<%= patientData ? 'hidden' : '' %>">
+      <p style="font-size: 1.5vw">Ask out your illness.</p>
+
+      <form id="patient-req-form">
+        <label for="illness">Illness:</label>
+        <input type="text" id="illness" name="illness" required />
+        <label for="details">Details:</label>
+        <input type="text" id="details" name="details" required />
+        <input
+          type="hidden"
+          name="userId"
+          id="patient-user-id"
+          value="<%= user._id %>"
+        />
+        <br />
+        <button type="submit">Submit</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+  async function handlePatientRequest(e) {
+    e.preventDefault();
+    const illness = document.getElementById("illness").value;
+    const details = document.getElementById("details").value;
+    const userId = document.getElementById("patient-user-id").value;
+
+    if (!illness || !details) {
+      alert("Fill everything bro.");
+      return;
+    }
+
+    await fetch("/patient/req", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ illness, details, userId }),
+    })
+      .then((response) => response.json())
+      .then((data) => {
+        if (data.success && data.patient) {
+          alert("request sent");
+          updatePatientView(data.patient);
+        } else {
+          alert(data.message || "scene hogya while sending request");
+        }
+      })
+      .catch((error) => {
+        console.error("patient req margya:", error);
+        alert("Error sending request.");
+      });
+  }
+
+  async function handlePatientFeedback() {
+    const input = document.getElementById("feedback");
+    if (!input) return;
+    const feedback = input.value;
+    if (!feedback || !feedback.trim()) {
+      alert("Please enter your feedback before submitting.");
+      return;
+    }
+
+    await fetch("/patient/feedback", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ feedback }),
+    })
+      .then((response) => response.json())
+      .then((data) => {
+        if (data.success && data.patient) {
+          input.value = "";
+          updatePatientView(data.patient);
+        } else {
+          alert(data.message || "Error submitting feedback. Please try again.");
+        }
+      })
+      .catch((error) => {
+        console.error("feedback margya:", error);
+        alert("Error submitting feedback. Please try again.");
+      });
+  }
+
+  function updatePatientView(patient) {
+    const verifiedView = document.getElementById("patient-verified-view");
+    const pendingView = document.getElementById("patient-pending-view");
+    const newView = document.getElementById("patient-new-view");
+
+    if (!patient) {
+      if (verifiedView) verifiedView.classList.add("hidden");
+      if (pendingView) pendingView.classList.add("hidden");
+      if (newView) newView.classList.remove("hidden");
+      return;
+    }
+
+    if (patient.verified) {
+      if (verifiedView) verifiedView.classList.remove("hidden");
+      if (pendingView) pendingView.classList.add("hidden");
+      if (newView) newView.classList.add("hidden");
+
+      const ill = document.getElementById("patient-illness");
+      const med = document.getElementById("patient-medication");
+      const doc = document.getElementById("patient-doctor");
+      if (ill) ill.innerHTML = "Illness<br><span>" + (patient.illness || "") + "</span>";
+      if (med) med.innerHTML = "Medication<br><span>" + (patient.medication || "") + "</span>";
+      if (doc) doc.innerHTML = "Doctor<br><span>" + (patient.doctor || "") + "</span>";
+
+      const feedbackList = document.getElementById("feedback-list");
+      if (feedbackList) {
+        feedbackList.innerHTML = "";
+        if (Array.isArray(patient.feedbacks)) {
+          patient.feedbacks.forEach((fb) => {
+            const li = document.createElement("p");
+            li.textContent = fb[0];
+            feedbackList.appendChild(li);
+          });
+        }
+      }
+    } else {
+      if (verifiedView) verifiedView.classList.add("hidden");
+      if (pendingView) pendingView.classList.remove("hidden");
+      if (newView) newView.classList.add("hidden");
+
+      const ill2 = document.getElementById("pending-illness");
+      const det2 = document.getElementById("pending-details");
+      if (ill2) ill2.textContent = "Your illness: " + (patient.illness || "");
+      if (det2)
+        det2.textContent = "Your explanation: " + (patient.details || "");
+    }
+  }
+
+  async function fetchPatientState() {
+    try {
+      const res = await fetch("/patient/state");
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data.success) return;
+      updatePatientView(data.patientData || null);
+    } catch (err) {
+      console.error("patient state margya:", err);
+    }
+  }
+
+  const reqForm = document.getElementById("patient-req-form");
+  if (reqForm) {
+    reqForm.addEventListener("submit", handlePatientRequest);
+  }
+
+  const feedbackBtn = document.getElementById("feedback-submit-btn");
+  if (feedbackBtn) {
+    feedbackBtn.addEventListener("click", handlePatientFeedback);
+  }
+
+  setInterval(fetchPatientState, 3000);
+</script>

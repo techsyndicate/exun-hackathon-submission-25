@@ -1,0 +1,82 @@
+<style>
+  .stock-window {
+    position: absolute;
+    width: 60vw;
+    height: 60vh;
+    background-color: #000;
+    color: #1abcfe;
+    top: 5vh;
+    left: 27.5vw;
+  }
+</style>
+<div class="stock-window window" id="stock" onclick="loadStockLines()">
+  <%- include("components/WindowBar", {title: "Stock Market", id: "stock"}) %>
+  <div class="terminal-window-main">
+    <p>Stock market ka badha bura haal hai</p>
+    <canvas id="lineGraph" width="800" height="300"></canvas>
+  </div>
+</div>
+<script>
+  function loadStockLines() {
+    const canvas = document.getElementById("lineGraph");
+    canvas.width = 0.56 * window.innerWidth
+    canvas.height = 0.5 * window.innerHeight
+    const ctx = canvas.getContext("2d");
+    const datasets = [
+      { data: [10, 30, 25, 40, 35, 50, 45], color: "#007bff" },
+      { data: [5, 20, 35, 25, 45, 30, 50], color: "#ff5733" },
+      { data: [15, 10, 20, 30, 25, 40, 35], color: "#28a745" },
+    ];
+    const padding = 0.02 * window.innerWidth;
+    const pointRadius = 5;
+    let allValues = datasets.flatMap((d) => d.data);
+    const maxVal = Math.max(...allValues);
+    const minVal = Math.min(...allValues);
+    function mapX(i, length, width) {
+      return padding + (i / (length - 1)) * width;
+    }
+    function mapY(val, height) {
+      return (
+        canvas.height - padding - ((val - minVal) / (maxVal - minVal)) * height
+      );
+    }
+    function drawAxes(width, height) {
+      ctx.beginPath();
+      ctx.moveTo(padding, padding);
+      ctx.lineTo(padding, canvas.height - padding);
+      ctx.lineTo(canvas.width - padding, canvas.height - padding);
+      ctx.strokeStyle = "#333";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    function drawLines() {
+      const width = canvas.width - padding * 2;
+      const height = canvas.height - padding * 2;
+      drawAxes(width, height);
+      datasets.forEach((dataset) => {
+        const { data, color } = dataset;
+        ctx.beginPath();
+        ctx.moveTo(mapX(0, data.length, width), mapY(data[0], height));
+        for (let i = 1; i < data.length; i++) {
+          ctx.lineTo(mapX(i, data.length, width), mapY(data[i], height));
+        }
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.fillStyle = color;
+        data.forEach((val, i) => {
+          ctx.beginPath();
+          ctx.arc(
+            mapX(i, data.length, width),
+            mapY(val, height),
+            pointRadius,
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
+        });
+      });
+    }
+    drawLines();
+  }
+</script>

@@ -1,0 +1,24 @@
+<p style="font-size: 3vw">
+  Patient: <%= patientUser.fname %> <%= patientUser.lname %>
+</p>
+<p>Illness: <%= patient.illness %></p>
+<p>Details: <%= patient.details %></p>
+<p>Prescribed Medication: <%= patient.medication %></p>
+<form
+  action="/patient/doctor/manage/<%= patient._id %>/updateMedication"
+  method="post"
+>
+  <label for="medication">Update Medication:</label>
+  <input type="text" id="medication" name="medication" required />
+  <br />
+  <button type="submit">Update</button>
+</form>
+
+<div class="feedbacks">
+  <h3>Previous feedbacks:</h3>
+  <ul>
+    <% patient.feedbacks.forEach((feedback) => { %>
+    <li><%= feedback[0] %> at <%= new Date(feedback[1]).toLocaleString() %></li>
+    <% }); %>
+  </ul>
+</div>

@@ -1,0 +1,21 @@
+<p style="font-size: 3vw">di Medela - Admitted Patients</p>
+<% if (patients && patients.length > 0) { %>
+<h2>Admitted Patients</h2>
+<ul>
+  <% patients.forEach((patient) => { %>
+  <li>
+    <p>
+      Patient Name: <%= patient["user"].fname %> <%= patient["user"].lname %>
+    </p>
+    <p>Illness: <%= patient["patient"].illness %></p>
+    <p>Details: <%= patient["patient"].details %></p>
+    <p>Prescribed Medication: <%= patient["patient"].medication %></p>
+    <a href="/patient/doctor/manage/<%= patient['patient']._id %>"
+      >Go to patient</a
+    >
+  </li>
+  <% }); %>
+</ul>
+<% } else { %>
+<p style="font-size: 1.5vw">No admitted patients at the moment.</p>
+<% } %>

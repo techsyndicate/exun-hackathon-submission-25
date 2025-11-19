@@ -1,0 +1,433 @@
+<style>
+  .p2p-window {
+    position: absolute;
+    width: 60vw;
+    height: 60vh;
+    background-color: #000;
+    color: #1abcfe;
+    top: 7.5vh;
+    left: 10vw;
+  }
+
+  .p2p-window-main {
+    margin: 0.5vw;
+    overflow: auto;
+    height: calc(60vh - 1vw - 3vh);
+  }
+</style>
+<div class="p2p-window window" id="p2p">
+  <%- include("components/WindowBar", {title: "P2P Video Call and File Share",
+  id: "p2p"}) %>
+  <div class="p2p-window-main">
+    <h2>p2p</h2>
+    <div class="" style="display: flex; flex-direction: column; width: 30vw">
+      <input
+        id="roomIdInput"
+        type="text"
+        placeholder="Enter room id"
+        value="room1"
+      />
+      <button id="join-btn">Join Room</button>
+      <span id="room-status">not connected</span>
+
+      <input id="file-input" type="file" />
+      <button id="bhejo-btn" disabled>Send File</button>
+
+      <progress id="send-prog" max="100" value="0"></progress>
+      <span id="send-pct">0%</span>
+
+      <progress id="recv-prog" max="100" value="0"></progress>
+      <span id="recv-pct">0%</span>
+      <br />
+      <br />
+      <button id="call-btn">Start Voice Call</button>
+      <audio id="remoteAudio" autoplay playsinline></audio>
+      <br />
+      <br />
+      <video
+        id="localVideo"
+        autoplay
+        playsinline
+        muted
+        style="width: 240px; height: 180px; background: #000"
+      ></video>
+      <video
+        id="remoteVideo"
+        autoplay
+        playsinline
+        style="width: 320px; height: 240px; background: #000"
+      ></video>
+    </div>
+
+    <div id="files-lisht"></div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+      const socket = io();
+      const joinBtn = document.getElementById("join-btn");
+      const roomIdInput = document.getElementById("roomIdInput");
+      const roomStatus = document.getElementById("room-status");
+
+      const bhejoBtn = document.getElementById("bhejo-btn");
+      const fileInput = document.getElementById("file-input");
+      const filesList = document.getElementById("files-lisht");
+
+      const sendProg = document.getElementById("send-prog");
+      const sendPct = document.getElementById("send-pct");
+      const recvProg = document.getElementById("recv-prog");
+      const recvPct = document.getElementById("recv-pct");
+
+      let callBtn = document.getElementById("call-btn");
+      if (!callBtn) {
+        callBtn = document.createElement("button");
+        callBtn.id = "call-btn";
+        callBtn.innerText = "Start Voice/Video Call";
+        const parent = document.querySelector("div") || document.body;
+        parent.insertBefore(callBtn, parent.firstChild);
+      }
+
+      let remoteAudio = document.getElementById("remoteAudio");
+      if (!remoteAudio) {
+        remoteAudio = document.createElement("audio");
+        remoteAudio.id = "remoteAudio";
+        remoteAudio.autoplay = true;
+        remoteAudio.playsInline = true;
+        document.body.appendChild(remoteAudio);
+      }
+
+      let localVideo = document.getElementById("localVideo");
+      if (!localVideo) {
+        localVideo = document.createElement("video");
+        localVideo.id = "localVideo";
+        localVideo.autoplay = true;
+        localVideo.playsInline = true;
+        localVideo.muted = true;
+        localVideo.style.width = "240px";
+        localVideo.style.height = "180px";
+        document.body.appendChild(localVideo);
+      }
+
+      let remoteVideo = document.getElementById("remoteVideo");
+      if (!remoteVideo) {
+        remoteVideo = document.createElement("video");
+        remoteVideo.id = "remoteVideo";
+        remoteVideo.autoplay = true;
+        remoteVideo.playsInline = true;
+        remoteVideo.style.width = "320px";
+        remoteVideo.style.height = "240px";
+        document.body.appendChild(remoteVideo);
+      }
+
+      let pc;
+      let dataChannel;
+      let localStream;
+      let isInitiator = false;
+      let roomName = null;
+
+      const pcConfig = {
+        iceServers: [
+          { urls: "stun:stun.l.google.com:19302" },
+          { urls: "stun:stun1.l.google.com:19302" },
+          { urls: "stun:stun2.l.google.com:19302" },
+          { urls: "stun:global.stun.twilio.com:3478" },
+        ],
+      };
+
+      joinBtn.onclick = () => {
+        roomName = roomIdInput.value.trim() || "room1";
+        socket.emit("join", roomName);
+        roomStatus.innerText = "joining...";
+      };
+
+      socket.on("created", () => {
+        console.log("socket create kiya tune");
+        isInitiator = true;
+        roomStatus.innerText = "created socket (make the peer join)";
+        preparePeer();
+      });
+
+      socket.on("ready", () => {
+        console.log("socket: ready (both clients present)");
+        roomStatus.innerText = "preparing";
+        if (!pc) preparePeer();
+        if (isInitiator) startOffer();
+      });
+
+      socket.on("full", () => {
+        roomStatus.innerText = "Room is full";
+      });
+
+      socket.on("signal", async (data) => {
+        console.log(
+          "socket: signal recv moj",
+          data && data.type
+            ? data.type
+            : data && data.candidate
+            ? "candidate"
+            : data
+        );
+        if (!pc) preparePeer();
+        if (data.type === "offer") {
+          await pc.setRemoteDescription(new RTCSessionDescription(data));
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          socket.emit("signal", { room: roomName, data: pc.localDescription });
+        } else if (data.type === "answer") {
+          await pc.setRemoteDescription(new RTCSessionDescription(data));
+        } else if (data.candidate) {
+          try {
+            await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+          } catch (e) {
+            console.warn("addIceCandidate ka error", e);
+          }
+        }
+      });
+
+      socket.on("peer-left", () => {
+        console.log("socket: peer-left");
+        cleanup();
+        roomStatus.innerText = "peer left";
+      });
+
+      function preparePeer() {
+        console.log("preparePeer()");
+        pc = new RTCPeerConnection(pcConfig);
+
+        pc.onicecandidate = (e) => {
+          if (e.candidate) {
+            console.log("pc: sending krra candidate");
+            socket.emit("signal", {
+              room: roomName,
+              data: { candidate: e.candidate },
+            });
+          }
+        };
+
+        pc.oniceconnectionstatechange = () => {
+          console.log("pc ka iceConnectionState:", pc.iceConnectionState);
+        };
+
+        pc.onconnectionstatechange = () => {
+          console.log("pc ka connectionState no. 2:", pc.connectionState);
+          if (pc.connectionState === "connected") {
+            if (dataChannel && dataChannel.readyState === "open") {
+              bhejoBtn.disabled = false;
+            }
+            roomStatus.innerText = "connected";
+          } else {
+            bhejoBtn.disabled = true;
+          }
+        };
+
+        if (!localStream) {
+          navigator.mediaDevices
+            .getUserMedia({ audio: true, video: true })
+            .then((stream) => {
+              localStream = stream;
+              try {
+                localVideo.srcObject = localStream;
+              } catch (e) {
+                console.warn("local video attach error", e);
+              }
+              localStream
+                .getTracks()
+                .forEach((t) => pc.addTrack(t, localStream));
+              console.log("mic+cam stream add kiya");
+            })
+            .catch((err) => {
+              console.warn("mic/cam access error", err);
+            });
+        }
+
+        pc.ontrack = (event) => {
+          console.log("remote track mila");
+          try {
+            remoteVideo.srcObject = event.streams[0];
+          } catch (e) {
+            console.warn("remote video attach error", e);
+          }
+          try {
+            remoteAudio.srcObject = event.streams[0];
+          } catch (e) {}
+        };
+
+        if (isInitiator) {
+          dataChannel = pc.createDataChannel("file");
+          console.log("pc: created datachannel (initiator)");
+          setupDataChannel();
+        } else {
+          pc.ondatachannel = (e) => {
+            console.log("pc: got datachannel");
+            dataChannel = e.channel;
+            setupDataChannel();
+          };
+        }
+      }
+
+      async function startOffer() {
+        console.log("startOffer()");
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        socket.emit("signal", { room: roomName, data: pc.localDescription });
+      }
+
+      function setupDataChannel() {
+        console.log("setupDataChannel()", dataChannel);
+        dataChannel.binaryType = "arraybuffer";
+
+        dataChannel.onopen = () => {
+          console.log("dataChannel: open");
+          bhejoBtn.disabled = false;
+          roomStatus.innerText = "datachannel open";
+        };
+
+        dataChannel.onclose = () => {
+          console.log("dataChannel: close");
+          bhejoBtn.disabled = true;
+          roomStatus.innerText = "datachannel closed";
+        };
+
+        dataChannel.onerror = (err) => {
+          console.warn("dataChannel error", err);
+        };
+
+        let incomingFileInfo = null;
+        let receivedBuffers = [];
+        let receivedSize = 0;
+
+        dataChannel.onmessage = (ev) => {
+          if (typeof ev.data === "string") {
+            const msg = JSON.parse(ev.data);
+            if (msg.type === "meta") {
+              incomingFileInfo = msg;
+              receivedBuffers = [];
+              receivedSize = 0;
+              recvProg.max = incomingFileInfo.size;
+              recvProg.value = 0;
+              recvPct.innerText = "0%";
+            } else if (msg.type === "done") {
+              const blob = new Blob(receivedBuffers);
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = incomingFileInfo.name;
+              a.textContent =
+                "Download " +
+                incomingFileInfo.name +
+                " (" +
+                incomingFileInfo.size +
+                " bytes)";
+              filesList.appendChild(a);
+              incomingFileInfo = null;
+              receivedBuffers = [];
+              receivedSize = 0;
+              recvProg.value = 0;
+              recvPct.innerText = "0%";
+            }
+          } else {
+            receivedBuffers.push(ev.data);
+            receivedSize += ev.data.byteLength;
+            recvProg.value = receivedSize;
+            recvPct.innerText =
+              Math.round((receivedSize / recvProg.max) * 100) + "%";
+          }
+        };
+      }
+
+      const CHUNK_SIZE = 16 * 1024;
+
+      bhejoBtn.onclick = async () => {
+        const file = fileInput.files[0];
+        if (!file) {
+          alert("choose a file first");
+          return;
+        }
+        if (!dataChannel || dataChannel.readyState !== "open") {
+          alert("data channel not open yet");
+          return;
+        }
+
+        dataChannel.send(
+          JSON.stringify({ type: "meta", name: file.name, size: file.size })
+        );
+        sendProg.max = file.size;
+        sendProg.value = 0;
+        sendPct.innerText = "0%";
+        const reader = file.stream().getReader();
+        let sent = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          let offset = 0;
+          while (offset < value.byteLength) {
+            const slice = value.slice(offset, offset + CHUNK_SIZE);
+            dataChannel.send(slice);
+            offset += slice.byteLength;
+            sent += slice.byteLength;
+            sendProg.value = sent;
+            sendPct.innerText = Math.round((sent / file.size) * 100) + "%";
+          }
+          await waitForBufferLow();
+        }
+        dataChannel.send(JSON.stringify({ type: "done" }));
+      };
+
+      function waitForBufferLow() {
+        return new Promise((res) => {
+          const check = () => {
+            if (!dataChannel) return res();
+            if (dataChannel.bufferedAmount < CHUNK_SIZE * 8) return res();
+            setTimeout(check, 50);
+          };
+          check();
+        });
+      }
+
+      function cleanup() {
+        if (dataChannel) {
+          try {
+            dataChannel.close();
+          } catch (e) {}
+          dataChannel = null;
+        }
+        if (pc) {
+          try {
+            pc.close();
+          } catch (e) {}
+          pc = null;
+        }
+        isInitiator = false;
+        bhejoBtn.disabled = true;
+        if (localStream) {
+          localStream.getTracks().forEach((t) => {
+            try {
+              t.stop();
+            } catch (e) {}
+          });
+          localStream = null;
+        }
+        try {
+          localVideo.srcObject = null;
+        } catch (e) {}
+        try {
+          remoteVideo.srcObject = null;
+        } catch (e) {}
+        try {
+          remoteAudio.srcObject = null;
+        } catch (e) {}
+      }
+
+      callBtn.onclick = async () => {
+        console.log("call made");
+        if (!pc) await preparePeer();
+        if (isInitiator) {
+          console.log("initiator startOffer");
+          await startOffer();
+          roomStatus.innerText = "calling";
+        } else {
+          roomStatus.innerText = "waiting for starter to call";
+        }
+      };
+    </script>
+  </div>
+</div>

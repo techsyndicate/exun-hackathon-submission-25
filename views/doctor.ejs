@@ -1,0 +1,411 @@
+<style>
+  .di-medela-doctor-window {
+    position: absolute;
+    width: 60vw;
+    height: 60vh;
+    background-color: #000;
+    color: #1abcfe;
+    top: 3.5vh;
+    right: 20vw;
+  }
+
+  .di-medela-doctor-window-main {
+    margin: 0.5vw;
+    overflow: auto;
+    height: calc(60vh - 1vw - 3vh);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .doctor-input {
+    width: 15vw;
+    outline: none;
+    border: 2px solid #1abcfe;
+    background: transparent;
+    font-size: 1.1vw;
+    font-family: "Pixelify Sans";
+    padding: 0.6vw;
+    margin: 0.5vh 0;
+    margin-bottom: 1.2vh;
+    border-radius: 50vw;
+    color: white;
+  }
+
+  .dabba {
+    border: none;
+    outline: none;
+    border-radius: 50vw;
+    padding: 1vw;
+    background: #1abcfe;
+    color: black;
+    cursor: pointer;
+  }
+
+  ul span, section span {
+    color: white;
+    display: block;
+    margin-bottom: 0.5vh;
+  }
+</style>
+<div class="di-medela-doctor-window window" id="di-medela-doctor">
+  <%- include("components/WindowBar", {title: "di Medela - Doctor", id:
+  "di-medela-doctor"}) %>
+  <div class="di-medela-doctor-window-main" id="di-medela-doctir-main">
+    <h1 style="font-size: 3vw; text-align: center; margin: 1vh 0;">DI MEDELA: DOCTOR'S PORTAL</h1>
+    <div id="doctor-portal">
+      <section id="pending-section">
+        <h2>Patient Requests</h2>
+        <ul id="pending-patients-list"></ul>
+        <p id="no-pending-label" style="color: white">No patient requests at the moment.</p>
+      </section>
+
+      <section id="admitted-section" style="margin-top: 2vh">
+        <h2 style="margin-bottom: 0.67vh">Admitted Patients</h2>
+        <ul id="admitted-patients-list"></ul>
+        <p id="no-admitted-label" style="color: white">No admitted patients at the moment.</p>
+      </section>
+
+      <section
+        id="patient-detail-section"
+        style="margin-top: 2vh"
+        class="hidden"
+      >
+        <h2>Patient Details</h2>
+        <p id="detail-name"></p>
+        <p id="detail-illness"></p>
+        <p id="detail-details"></p>
+        <p id="detail-medication"></p>
+
+        <form id="detail-medication-form">
+          <label for="detail-medication-input">Update Medication:</label><br>
+          <input
+            type="text"
+            id="detail-medication-input"
+            name="medication"
+            class="doctor-input"
+            required
+            class="doctor-input"
+          />
+          <br />
+          <button type="submit" class="dabba">Update</button>
+        </form>
+
+        <div class="feedbacks" style="margin-top: 2vh">
+          <h3>Previous feedbacks:</h3>
+          <ul id="detail-feedback-list" style="color: white"></ul>
+        </div>
+      </section>
+    </div>
+
+    <script>
+      window.doctorInitialState = {
+        pendingPatients: <%- JSON.stringify(pendingPatients || []) %>,
+        admittedPatients: <%- JSON.stringify(admittedPatients || []) %>
+      };
+    </script>
+
+    <script>
+      (function () {
+        if (!window.doctorInitialState) return;
+
+        const state = window.doctorInitialState;
+
+        const pendingList = document.getElementById("pending-patients-list");
+        const admittedList = document.getElementById("admitted-patients-list");
+        const noPendingLabel = document.getElementById("no-pending-label");
+        const noAdmittedLabel = document.getElementById("no-admitted-label");
+
+        const detailSection = document.getElementById("patient-detail-section");
+        const detailName = document.getElementById("detail-name");
+        const detailIllness = document.getElementById("detail-illness");
+        const detailDetails = document.getElementById("detail-details");
+        const detailMedication = document.getElementById("detail-medication");
+        const detailMedInput = document.getElementById(
+          "detail-medication-input"
+        );
+        const detailFeedbackList = document.getElementById(
+          "detail-feedback-list"
+        );
+        const detailForm = document.getElementById("detail-medication-form");
+
+        let currentPatientId = null;
+        let patientsById = {};
+
+        function rebuildPatientsMap(pendingPatients, admittedPatients) {
+          patientsById = {};
+          (pendingPatients || []).forEach((item) => {
+            if (item && item.patient && item.patient._id) {
+              patientsById[String(item.patient._id)] = item;
+            }
+          });
+          (admittedPatients || []).forEach((item) => {
+            if (item && item.patient && item.patient._id) {
+              patientsById[String(item.patient._id)] = item;
+            }
+          });
+        }
+
+        function renderPending(patients) {
+          if (!pendingList || !noPendingLabel) return;
+          if (!patients || !patients.length) {
+            pendingList.innerHTML = "";
+            noPendingLabel.style.display = "block";
+            return;
+          }
+          noPendingLabel.style.display = "none";
+
+          const html = patients
+            .map((item) => {
+              const patient = item.patient || {};
+              const user = item.user || {};
+              const id = patient._id;
+              const medInputId = "med-" + id;
+              return `
+        <div style="margin: 1vh;">
+            <p>Patient Name<br><span>${user.fname || ""} ${user.lname || ""}</span></p>
+            <p>Illness<br><span>${patient.illness || ""}</span></p>
+            <p>Details<br><span>${patient.details || ""}</span></p>
+            <div>
+              <input
+                type="text"
+                id="${medInputId}"
+                placeholder="Prescribed Medication"
+                class="doctor-input"
+                required
+              />
+              <button
+                type="button"
+                data-action="admit"
+                data-patient-id="${id}"
+                data-med-id="${medInputId}"
+                class="dabba"
+              >
+                Admit
+              </button>
+            </div>
+          </div>
+        `;
+            })
+            .join("");
+          pendingList.innerHTML = html;
+        }
+
+        function renderAdmitted(patients) {
+          if (!admittedList || !noAdmittedLabel) return;
+          if (!patients || !patients.length) {
+            admittedList.innerHTML = "";
+            noAdmittedLabel.style.display = "block";
+            return;
+          }
+          noAdmittedLabel.style.display = "none";
+
+          const html = patients
+            .map((item) => {
+              const patient = item.patient || {};
+              const user = item.user || {};
+              const id = patient._id;
+              return `
+          <div>
+            <p>Patient Name<br><span>${user.fname || ""} ${user.lname || ""}</span></p>
+            <p>Illness<br><span>${patient.illness || ""}</span></p>
+            <p>Details<br><span>${patient.details || ""}</span></p>
+            <p>Prescribed Medication<br><span>${patient.medication || ""}</span></p>
+            <button
+              type="button"
+              data-action="view"
+              data-patient-id="${id}"
+              class="dabba"
+            >
+              View
+            </button>
+          </div>
+        `;
+            })
+            .join("");
+          admittedList.innerHTML = html;
+        }
+
+        function renderDetail(patientItem) {
+          if (!detailSection) return;
+          if (!patientItem || !patientItem.patient || !patientItem.user) {
+            detailSection.classList.add("hidden");
+            currentPatientId = null;
+            return;
+          }
+
+          const patient = patientItem.patient;
+          const user = patientItem.user;
+
+          detailSection.classList.remove("hidden");
+          currentPatientId = String(patient._id || "");
+
+          if (detailName) {
+            detailName.innerHTML =
+              "Patient<br><span>" + (user.fname || "") + " " + (user.lname || "") + "</span>";
+          }
+          if (detailIllness) {
+            detailIllness.innerHTML = "Illness<br><span>" + (patient.illness || "") + "</span>";
+          }
+          if (detailDetails) {
+            detailDetails.innerHTML = "Details<br><span>" + (patient.details || "") + "</span>";
+          }
+          if (detailMedication) {
+            detailMedication.innerHTML =
+              "Prescribed Medication<br><span>" + (patient.medication || "") + "</span>";
+          }
+          if (detailMedInput) {
+            detailMedInput.value = patient.medication || "";
+          }
+
+          if (detailFeedbackList) {
+            detailFeedbackList.innerHTML = "";
+            if (Array.isArray(patient.feedbacks)) {
+              patient.feedbacks.forEach((fb) => {
+                const text = fb[0];
+                const ts = fb[1];
+                const li = document.createElement("div");
+                const time =
+                  ts !== undefined && ts !== null
+                    ? new Date(ts).toLocaleString()
+                    : "";
+                li.textContent = text + (time ? " at " + time : "");
+                detailFeedbackList.appendChild(li);
+              });
+            }
+          }
+        }
+
+        async function fetchDoctorState() {
+          try {
+            const res = await fetch("/patient/doctor/state");
+            if (!res.ok) return;
+            const data = await res.json();
+            if (!data.success) return;
+
+            const pending = data.pendingPatients || [];
+            const admitted = data.admittedPatients || [];
+
+            rebuildPatientsMap(pending, admitted);
+            renderPending(pending);
+            renderAdmitted(admitted);
+
+            if (currentPatientId && patientsById[currentPatientId]) {
+              renderDetail(patientsById[currentPatientId]);
+            } else if (currentPatientId) {
+              renderDetail(null);
+            }
+          } catch (err) {
+            console.error("doctor state margya:", err);
+          }
+        }
+
+        async function handleAdmit(patientId, medInputId) {
+          const input = document.getElementById(medInputId);
+          if (!input) return;
+          const medication = input.value;
+          if (!medication || !medication.trim()) {
+            alert("Enter medication bro.");
+            return;
+          }
+
+          await fetch("/patient/doctor/verify", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ patientId, medication }),
+          })
+            .then((res) => res.json())
+            .then((data) => {
+              if (data.success) {
+                alert("Patient admitted");
+                fetchDoctorState();
+              } else {
+                alert(data.message || "scene hogya admitting patient");
+              }
+            })
+            .catch((err) => {
+              console.error("verify margya:", err);
+              alert("Error admitting patient.");
+            });
+        }
+
+        async function handleUpdateMedication(e) {
+          e.preventDefault();
+          if (!currentPatientId) {
+            alert("No patient selected.");
+            return;
+          }
+          if (!detailMedInput) return;
+          const medication = detailMedInput.value;
+          if (!medication || !medication.trim()) {
+            alert("Put some medication text bro.");
+            return;
+          }
+
+          await fetch("/patient/doctor/updateMedication", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ patientId: currentPatientId, medication }),
+          })
+            .then((res) => res.json())
+            .then((data) => {
+              if (data.success && data.patient) {
+                alert("Medication updated");
+                if (patientsById[currentPatientId]) {
+                  patientsById[currentPatientId].patient = data.patient;
+                  renderDetail(patientsById[currentPatientId]);
+                  fetchDoctorState();
+                }
+              } else {
+                alert(data.message || "scene hogya updating medication");
+              }
+            })
+            .catch((err) => {
+              console.error("update med margya:", err);
+              alert("Error updating medication.");
+            });
+        }
+
+        pendingList.addEventListener("click", function (e) {
+          const target = e.target;
+          if (!target) return;
+          if (target.dataset && target.dataset.action === "admit") {
+            const patientId = target.dataset.patientId;
+            const medId = target.dataset.medId;
+            if (patientId && medId) {
+              handleAdmit(patientId, medId);
+            }
+          }
+        });
+
+        admittedList.addEventListener("click", function (e) {
+          const target = e.target;
+          if (!target) return;
+          if (target.dataset && target.dataset.action === "view") {
+            const patientId = target.dataset.patientId;
+            if (patientId && patientsById[patientId]) {
+              renderDetail(patientsById[patientId]);
+            }
+          }
+        });
+
+        if (detailForm) {
+          detailForm.addEventListener("submit", handleUpdateMedication);
+        }
+
+        rebuildPatientsMap(
+          state.pendingPatients || [],
+          state.admittedPatients || []
+        );
+        renderPending(state.pendingPatients || []);
+        renderAdmitted(state.admittedPatients || []);
+        setInterval(fetchDoctorState, 3000);
+      })();
+    </script>
+  </div>
+</div>
